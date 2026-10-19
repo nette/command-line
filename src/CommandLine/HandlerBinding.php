@@ -119,12 +119,20 @@ final class HandlerBinding
 
 
 	/**
-	 * Calls the handler of the command the line runs with the values bound to its parameters.
+	 * Calls the handler of the command the line runs with the values bound to its parameters. An exception it throws
+	 * is given to $report, whose exit code is returned.
+	 * @param  \Closure(\Exception): int  $report
 	 */
-	public static function invoke(ParseResult $result): int
+	public static function invoke(ParseResult $result, \Closure $report): int
 	{
 		$handler = $result->command->handler ?? throw new \LogicException($result->command->getLabel() . ' has no handler to run.');
-		$code = $handler(...array_map(fn(\Closure $resolve) => $resolve($result), self::bind($result->command, $handler)));
+		$arguments = array_map(fn(\Closure $resolve) => $resolve($result), self::bind($result->command, $handler));
+		try {
+			$code = $handler(...$arguments);
+		} catch (\Exception $e) { // dresscode:ignore mistakes.exceptionWhereThrowableBelongs -- an Error is a bug, not a failure to report
+			return $report($e);
+		}
+
 		return match (true) {
 			is_int($code) => $code,
 			$code === null => 0,

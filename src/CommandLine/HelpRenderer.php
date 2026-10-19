@@ -189,7 +189,7 @@ final readonly class HelpRenderer
 	private function generateUsage(Command $command): string
 	{
 		$root = $command->getRoot();
-		$parts = [$this->style('command', $root->name ?? basename((string) ($_SERVER['argv'][0] ?? 'program')))];
+		$parts = [$this->style('command', self::resolveProgramName($root))];
 		if ($command !== $root) {
 			$parts[] = $this->style('command', $command->getFullName());
 		}
@@ -212,6 +212,16 @@ final readonly class HelpRenderer
 		}
 
 		return implode(' ', $parts);
+	}
+
+
+	/**
+	 * The name of the program, the one of the running script when it has none.
+	 * @internal
+	 */
+	public static function resolveProgramName(Command $program): string
+	{
+		return $program->name ?? basename((string) ($_SERVER['argv'][0] ?? 'program'));
 	}
 
 

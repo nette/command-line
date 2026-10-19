@@ -3,7 +3,7 @@
 Small classes, mostly clear from their signatures. This is the thin "invariants & traps"
 layer, the facts that are expensive to rediscover.
 
-## Four roles, four classes
+## Five roles, five classes
 
 - **`Command`** is the definition: a tree whose root is the program and whose nodes are its
   commands. It knows nothing of `argv`, the environment or the output.
@@ -14,6 +14,44 @@ layer, the facts that are expensive to rediscover.
   Like `Parser`, it takes the node as an argument and keeps nothing between calls.
 - **`Console`** writes to a stream and knows no `Command`. The renderer colors and writes
   through it; `renderToString()` without a console is plain text.
+- **`Runner`** is the only one that runs the program in the process: it reads `argv`, owns the
+  two consoles, answers `--help`, `--version` and `--no-color`, reports a usage error and returns
+  the exit code. The other four stay free of the process because it holds all of that.
+
+**The runner adds its flags to the program it is given**, so the definition is changed, and a
+second runner over it finds them there; a node cannot be copied, so this is the price of the flags
+being ordinary ones, listed, parsed and inherited as any other. They are placed before the first
+command, section or text by the internal `Command::moveBeforeCommands()`, since a finished
+definition usually ends with them and the help would draw the flags as a block of their own after
+its texts. A runner set otherwise therefore needs a program of its own: one without a version
+is refused over the `--version` of the first, which it would leave unanswered.
+
+**The runner reads its flags by their names from the result of any command**, which holds only the
+options of the selected node and its ancestors, so each has to be a flag of the program itself. A
+flag of that name the program has is answered as it is, provided it answers the same way
+(`--help` and `--version` standalone, `--no-color` not, none repeatable, negatable or on by
+default, so that it is `true` exactly when used); a name taken as an alias, as a negation or
+by a command below is refused by the constructor, a taken alias is only left out. All flags are
+checked before the first is added, so a refused program stays as it was. A standalone flag the
+runner does not answer, anywhere in the tree, is refused too: `ParseResult::run()` refuses its
+result, so the line using it could only fail.
+
+**`--no-color` is read from the tokens before parsing** (up to `--`, after which nothing is an
+option, and a value starting with a dash takes `=`, so a bare `--no-color` is never a value), so that
+a mistake of the line is reported plain too, and once more from the result, where an alias of the
+program's own flag shows; a line that fails to parse has no result, so the alias leaves its
+error colored. The colors stay off after `run()`, since a caller may report what passed
+through it on the same consoles. The empty line of `helpWhenEmpty` is decided before parsing as
+well, which would demand the required arguments.
+
+**`errorExitCode` reports only what the handler itself throws** as `\Exception`, its message
+printed as it is but for the control characters, since it may come from anywhere and is no
+help text. `HandlerBinding::invoke()`
+hands just that to the runner through `ParseResult::runReporting()`; an `\Error`, a missing
+handler and a wrong return value always pass, as does what `parse()` throws besides a usage
+error. The arguments are resolved before the call, so what the constructor of an object of
+options throws is not reported either; a `UsageException` from it is still a usage error, drawn
+with the help, by which the object refuses inputs that do not go together.
 
 The parameters live in the `Parameters` namespace and split by **whether they take a value**,
 the axis most settings follow. `Flag` takes none; `ValueParameter` holds the enum and the
@@ -172,7 +210,8 @@ integer, which `get()` takes only cast to string, and spreading renumbers it, so
 ## Handlers
 
 A node may carry a `handler`, a `\Closure` the definition only holds: neither the parser nor
-the help reads it, and **only `ParseResult::run()` calls it**. `run()` refuses a result in which
+the help reads it, and **only `ParseResult::run()` calls it**, the runner through its internal
+`runReporting()`. `run()` refuses a result in which
 a standalone flag answered, since its arguments were neither demanded nor converted and the
 handler would run instead of the help, and a node without a handler, which is a valid node
 (a group of commands, a manual dispatch), only not a runnable one.

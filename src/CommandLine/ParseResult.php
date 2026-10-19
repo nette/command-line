@@ -75,11 +75,22 @@ final readonly class ParseResult implements \IteratorAggregate
 	 */
 	public function run(): int
 	{
+		return $this->runReporting(fn($e) => throw $e);
+	}
+
+
+	/**
+	 * Runs the handler as run() does, and what it throws is given to $report, whose exit code is returned.
+	 * @param  \Closure(\Exception): int  $report
+	 * @internal
+	 */
+	public function runReporting(\Closure $report): int
+	{
 		if ($this->standalone) {
 			throw new \LogicException('A standalone flag answered, so there is nothing to run; handle it before calling run().');
 		}
 
-		return HandlerBinding::invoke($this);
+		return HandlerBinding::invoke($this, $report);
 	}
 
 
